@@ -1,0 +1,222 @@
+friday/
+│
+├── 🔧 SETUP FILES
+│   ├── setup.py                 # Install script: `pip install -e .`
+│   ├── requirements.txt         # All Python dependencies
+│   ├── .env                     # YOUR API KEY (git-ignored) ⚠️
+│   └── .gitignore              # Don't commit .env or friday.db
+│
+├── 📄 DOCUMENTATION
+│   ├── README.md                # Quick start guide
+│   ├── ARCHITECTURE.md          # Deep dive into how it works
+│   ├── PROJECT_STRUCTURE.txt    # This file
+│   └── GETTING_STARTED.md       # Step-by-step setup
+│
+├── 🧠 CORE LOGIC
+│   ├── config.py               # Load .env, validate settings
+│   │   └── Exports: Config class
+│   │
+│   ├── database.py             # SQLite reminders + action log
+│   │   └── Exports: Database class, db instance
+│   │
+│   ├── brain.py                # LLM connector + tool orchestrator ⭐
+│   │   ├── Sends requests to LLM with tools schema
+│   │   ├── Parses tool calls from LLM
+│   │   ├── Executes tools locally
+│   │   └── Feeds results back to LLM
+│   │
+│   ├── tools.py                # The actual work (organize, remind, delete)
+│   │   ├── organize_files()    - Group files by type or extension
+│   │   ├── set_reminder()      - Schedule reminders (parses natural language)
+│   │   └── delete_files()      - Safe delete to trash with preview
+│   │
+│   └── cli.py                  # User interface (interactive + one-shot)
+│       ├── interactive_chat()  - Drop into chat loop
+│       └── one_shot()          - Run command and exit
+│
+├── 🚀 ENTRY POINTS
+│   ├── __main__.py             # `python -m friday`
+│   └── cli.py:app              # `friday` command (after install)
+│
+├── 🧪 TESTING
+│   └── test_friday.py          # Demo/test script (no LLM needed)
+│
+└── 💾 RUNTIME FILES (auto-created)
+    └── friday.db               # SQLite database (reminders + logs)
+
+
+═══════════════════════════════════════════════════════════════════════════════
+
+DEPENDENCY GRAPH:
+
+┌─────────────────────────────────────────────────────────────────────────────┐
+│                                    User                                      │
+│                       (types commands in terminal)                          │
+└────────────────────────────────────────────────────────────────────────────┬┘
+                                       │
+                                       ▼
+┌─────────────────────────────────────────────────────────────────────────────┐
+│                               cli.py                                         │
+│                      (Typer CLI interface)                                  │
+│   - Interactive chat loop with rich formatting                             │
+│   - Shows due reminders on startup                                         │
+└────────┬───────────────────────────────────────────────────────────────┬────┘
+         │                                                               │
+         ├──────────────────────────────┬──────────────────────────────┤
+         │                              │                              │
+         ▼                              ▼                              ▼
+    brain.py                      database.py                    config.py
+    (Brain class)                 (Database class)              (Config class)
+    - Connect to LLM          - Check/add reminders        - Load .env
+    - Parse tool calls        - Log tool calls             - Validate API key
+    - Execute tools locally   - Query action history       - Get LLM URL
+         │                              ▲                              │
+         │                              │                              │
+         └──────────────────────┬───────┘                              │
+                                │                                      │
+                                ▼                                      │
+                           tools.py                                    │
+                       (Plain Python functions)                        │
+                   - organize_files()                                 │
+                   - set_reminder()                                   │
+                   - delete_files()                                   │
+                                │                                      │
+                                ├──────────────────────────────────────┘
+                                │
+                                ▼
+                      External dependencies:
+                   - openai (LLM API client)
+                   - typer (CLI framework)
+                   - rich (formatting)
+                   - python-dotenv (.env loading)
+                   - send2trash (safe delete)
+                   - dateparser (natural language time)
+                   - sqlite3 (local database)
+
+
+═══════════════════════════════════════════════════════════════════════════════
+
+DATA FLOW EXAMPLE: "organize my downloads"
+
+  ┌──────────────────────────────────────────────────────────────────────────┐
+  │ 1. User input "organize my downloads"                                    │
+  └──────────────────┬───────────────────────────────────────────────────────┘
+                     │
+  ┌──────────────────▼───────────────────────────────────────────────────────┐
+  │ 2. cli.py → brain.chat("organize my downloads")                          │
+  └──────────────────┬───────────────────────────────────────────────────────┘
+                     │
+  ┌──────────────────▼───────────────────────────────────────────────────────┐
+  │ 3. brain.py sends to LLM:                                                │
+  │    - message: "organize my downloads"                                    │
+  │    - tools: [{name: organize_files, ...}, {...}, {...}]                 │
+  │    - model: "openai/gpt-4-turbo"                                         │
+  │    - base_url: "https://openrouter.ai/api/v1" (from config.py)          │
+  └──────────────────┬───────────────────────────────────────────────────────┘
+                     │
+  ┌──────────────────▼───────────────────────────────────────────────────────┐
+  │ 4. LLM (running in cloud) responds:                                      │
+  │    "I should call organize_files(folder='~/Downloads', by='type')"       │
+  │    and returns tool_calls in response                                    │
+  └──────────────────┬───────────────────────────────────────────────────────┘
+                     │
+  ┌──────────────────▼───────────────────────────────────────────────────────┐
+  │ 5. brain.py parses tool call and executes locally:                       │
+  │    tools.organize_files(folder_path="~/Downloads", by="type")            │
+  └──────────────────┬───────────────────────────────────────────────────────┘
+                     │
+  ┌──────────────────▼───────────────────────────────────────────────────────┐
+  │ 6. tools.py does actual work:                                            │
+  │    - Read files from ~/Downloads                                         │
+  │    - Create subfolders: images/, documents/, audio/, etc.                │
+  │    - Move files to matching subfolders                                   │
+  │    - Return: "✓ Organized 42 files"                                      │
+  └──────────────────┬───────────────────────────────────────────────────────┘
+                     │
+  ┌──────────────────▼───────────────────────────────────────────────────────┐
+  │ 7. brain.py logs to database:                                            │
+  │    database.py.log_tool_call("organize_files", {...}, "✓ Organized...")  │
+  └──────────────────┬───────────────────────────────────────────────────────┘
+                     │
+  ┌──────────────────▼───────────────────────────────────────────────────────┐
+  │ 8. brain.py sends result back to LLM:                                    │
+  │    - Add tool_result to conversation history                             │
+  │    - Ask LLM for final response                                          │
+  └──────────────────┬───────────────────────────────────────────────────────┘
+                     │
+  ┌──────────────────▼───────────────────────────────────────────────────────┐
+  │ 9. LLM provides final answer:                                            │
+  │    "Done! I've organized your Downloads folder into..."                  │
+  │    [stop_reason = "end_turn" (no more tool calls)]                       │
+  └──────────────────┬───────────────────────────────────────────────────────┘
+                     │
+  ┌──────────────────▼───────────────────────────────────────────────────────┐
+  │ 10. brain.py returns to cli.py                                           │
+  └──────────────────┬───────────────────────────────────────────────────────┘
+                     │
+  ┌──────────────────▼───────────────────────────────────────────────────────┐
+  │ 11. cli.py displays:                                                     │
+  │     "F.R.I.D.A.Y: Done! I've organized your Downloads folder into..."   │
+  └──────────────────────────────────────────────────────────────────────────┘
+
+
+═══════════════════════════════════════════════════════════════════════════════
+
+DATABASE SCHEMA:
+
+reminders table:
+  id          INTEGER PRIMARY KEY  (1, 2, 3, ...)
+  text        TEXT                 ("Call mom", "Dentist appointment", ...)
+  due_at      TIMESTAMP            ("2026-07-05 17:00:00", ...)
+  created_at  TIMESTAMP            (auto-set to now)
+  completed   BOOLEAN              (0 = pending, 1 = done)
+
+action_log table:
+  id          INTEGER PRIMARY KEY  (1, 2, 3, ...)
+  timestamp   TIMESTAMP            (auto-set to now)
+  tool_name   TEXT                 ("organize_files", "delete_files", ...)
+  arguments   TEXT (JSON)          ('{"folder": "~/Downloads", ...}')
+  result      TEXT                 ("✓ Organized 42 files")
+  error       TEXT                 (null if successful, error message if failed)
+
+
+═══════════════════════════════════════════════════════════════════════════════
+
+ENVIRONMENT VARIABLES (in .env):
+
+LLM_PROVIDER        : openrouter | groq | ollama_cloud | gemini
+OPENROUTER_API_KEY  : Your API key (sk-or-...)
+GROQ_API_KEY        : Your API key
+OLLAMA_CLOUD_API_KEY: Your API key
+GEMINI_API_KEY      : Your API key
+MODEL_NAME          : openai/gpt-4-turbo (depends on provider)
+DB_PATH             : friday.db
+LOG_LEVEL           : DEBUG | INFO | WARNING
+
+
+═══════════════════════════════════════════════════════════════════════════════
+
+HOW TO USE:
+
+1. Interactive chat (drop into loop):
+   $ python -m friday
+   You: organize my downloads
+   F.R.I.D.A.Y: [response]
+   You: remind me tomorrow at 5pm
+   F.R.I.D.A.Y: [response]
+   You: quit
+   $ [exit]
+
+2. One-shot command (run and exit):
+   $ python -m friday "organize my downloads"
+   [response printed]
+   $ [exit]
+
+3. Check reminders database:
+   $ python -c "from database import db; print(db.get_due_reminders())"
+
+4. View action log:
+   $ python -c "import sqlite3; c = sqlite3.connect('friday.db'); print(list(c.execute('SELECT * FROM action_log')))"
+
+5. Test without LLM:
+   $ python test_friday.py

@@ -1,0 +1,8 @@
+pyproject.toml
+requirements.txt
+.env
+friday.db
+__pycache__/
+*.pyc
+.venv/
+venv/
